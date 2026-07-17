@@ -21,10 +21,25 @@ export function LoginForm() {
     setPending(true);
     setError("");
 
+    const trimmedName = name.trim();
+    const trimmedRollNumber = rollNumber.trim();
+    const trimmedApiKey = llmApiKey.trim();
+
+    if (!trimmedName || !trimmedRollNumber || !trimmedApiKey) {
+      setPending(false);
+      setError("Name, roll number, and API key are required.");
+      return;
+    }
+
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, rollNumber, llmProvider, llmApiKey }),
+      body: JSON.stringify({
+        name: trimmedName,
+        rollNumber: trimmedRollNumber,
+        llmProvider,
+        llmApiKey: trimmedApiKey,
+      }),
     });
 
     const payload = await response.json();
