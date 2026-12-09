@@ -24,7 +24,7 @@ services:
       - key: SESSION_SECRET
         generateValue: true
       - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: OPENROUTER_MODEL
         value: meta-llama/llama-3.3-70b-instruct
       - key: EMBEDDING_PROVIDER

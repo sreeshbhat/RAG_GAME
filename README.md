@@ -31,7 +31,7 @@ Copy `.env.example` to `.env` and set:
 ```bash
 DATABASE_URL=
 GROQ_API_KEY=
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct
 ADMIN_PASSWORD=Admin@2026
 EMBEDDING_PROVIDER=fallback

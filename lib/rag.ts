@@ -74,7 +74,7 @@ export async function generateGroundedAnswer(
         }
       : {
           url: "https://api.groq.com/openai/v1/chat/completions",
-          model: process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile",
+          model: process.env.GROQ_MODEL ?? "openai/gpt-oss-120b",
           extraHeaders: {},
         };
 
@@ -94,6 +94,10 @@ export async function generateGroundedAnswer(
         {
           role: "system",
           content: buildRagPrompt(input),
+        },
+        {
+          role: "user",
+          content: input.question,
         },
       ],
     }),
