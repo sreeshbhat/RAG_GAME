@@ -23,7 +23,7 @@ function createPool(databaseUrl: string) {
   return new Pool({
     connectionString: databaseUrl,
     ssl: disableSsl ? false : { rejectUnauthorized: false },
-    max: 10,
+    max: 5,
   });
 }
 
