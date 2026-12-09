@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getCaseFileBySlug, getAllCaseFiles } from "@/lib/case-loader";
@@ -6,6 +7,7 @@ import { chunkText } from "@/lib/chunking";
 import { detectDiscoveredClues } from "@/lib/clue-detection";
 import { validateCitations } from "@/lib/citations";
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { ensureDatabaseReady } from "@/lib/db-init";
 import { generateEmbedding } from "@/lib/embeddings";
 import { detectPromptInjection } from "@/lib/hallucination";
 import { generateGroundedAnswer } from "@/lib/rag";
@@ -82,6 +84,100 @@ function isUniqueConstraintError(error: unknown) {
     "code" in error &&
     error.code === "23505"
   );
+}
+
+export class AccountLinkConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AccountLinkConflictError";
+  }
+}
+
+export async function signupOrResumePlayer({
+  name,
+  email,
+  phoneNumber,
+}: {
+  name: string;
+  email: string;
+  phoneNumber: string;
+}) {
+  await ensureDatabaseReady();
+  const db = getDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedPhone = phoneNumber.trim().replace(/[\s\-().]/g, "");
+  const cleanName = name.trim();
+
+  const [existingByEmail] = await db
+    .select()
+    .from(students)
+    .where(eq(students.email, normalizedEmail))
+    .limit(1);
+
+  const [existingByPhone] = await db
+    .select()
+    .from(students)
+    .where(eq(students.phoneNumber, normalizedPhone))
+    .limit(1);
+
+  if (existingByEmail && existingByPhone && existingByEmail.id !== existingByPhone.id) {
+    throw new AccountLinkConflictError(
+      "This email and phone number are already linked to different accounts.",
+    );
+  }
+
+  if (
+    existingByEmail &&
+    existingByEmail.phoneNumber &&
+    existingByEmail.phoneNumber !== normalizedPhone
+  ) {
+    throw new AccountLinkConflictError(
+      "This email is already linked to a different phone number. One email can only be linked to a single phone number.",
+    );
+  }
+
+  if (existingByPhone && existingByPhone.email !== normalizedEmail) {
+    throw new AccountLinkConflictError(
+      "This phone number is already linked to a different email address. One phone number can only be linked to a single email.",
+    );
+  }
+
+  if (existingByEmail) {
+    const [updated] = await db
+      .update(students)
+      .set({
+        name: cleanName || existingByEmail.name,
+        phoneNumber: normalizedPhone,
+        lastLoginAt: new Date(),
+      })
+      .where(eq(students.id, existingByEmail.id))
+      .returning();
+
+    return updated;
+  }
+
+  try {
+    const [created] = await db
+      .insert(students)
+      .values({
+        registeredStudentId: crypto.randomUUID(),
+        name: cleanName,
+        email: normalizedEmail,
+        phoneNumber: normalizedPhone,
+        rollNumber: "",
+        lastLoginAt: new Date(),
+      })
+      .returning();
+
+    return created;
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      throw new AccountLinkConflictError(
+        "This email or phone number is already linked to another account.",
+      );
+    }
+    throw error;
+  }
 }
 
 export async function upsertStudentRecord(student: RegisteredStudent) {
@@ -331,6 +427,7 @@ export async function getCasesWithStatus(studentDbId?: string) {
     }));
   }
 
+  await ensureDatabaseReady();
   const db = getDb();
   const allCases = await db.select().from(cases).where(eq(cases.status, "active"));
 
@@ -405,6 +502,7 @@ export async function getCaseGameData(caseSlug: string, studentDbId?: string) {
     };
   }
 
+  await ensureDatabaseReady();
   const db = getDb();
   const [caseRecord] = await db.select().from(cases).where(eq(cases.slug, caseSlug)).limit(1);
   if (!caseRecord) {
@@ -495,6 +593,7 @@ export async function ensureProgress(studentDbId: string, caseSlug: string) {
 }
 
 export async function getStudentByRegisteredId(registeredStudentId: string) {
+  await ensureDatabaseReady();
   const db = getDb();
   const [student] = await db
     .select()
@@ -903,10 +1002,14 @@ export async function getScoreboard() {
     return [];
   }
 
+  await ensureDatabaseReady();
   const db = getDb();
   const rows = await db
     .select({
+      studentId: students.id,
       studentName: students.name,
+      email: students.email,
+      phoneNumber: students.phoneNumber,
       rollNumber: students.rollNumber,
       caseTitle: cases.title,
       score: studentCaseProgress.score,
@@ -930,17 +1033,127 @@ export async function getScoreboard() {
   }));
 }
 
+export async function getOverallLeaderboard() {
+  if (!isDatabaseConfigured()) {
+    return [];
+  }
+
+  await ensureDatabaseReady();
+  const db = getDb();
+  const progressRows = await db
+    .select({
+      studentId: students.id,
+      studentName: students.name,
+      email: students.email,
+      phoneNumber: students.phoneNumber,
+      score: studentCaseProgress.score,
+      questionsAsked: studentCaseProgress.questionsUsed,
+      criticalCluesFound: studentCaseProgress.criticalCluesFound,
+      status: studentCaseProgress.status,
+      completedAt: studentCaseProgress.completedAt,
+      startedAt: studentCaseProgress.startedAt,
+    })
+    .from(studentCaseProgress)
+    .innerJoin(students, eq(studentCaseProgress.studentId, students.id));
+
+  const byPlayer = new Map<
+    string,
+    {
+      studentId: string;
+      studentName: string;
+      email: string;
+      phoneNumber: string;
+      totalScore: number;
+      levelsSolved: number;
+      levelsAttempted: number;
+      totalClues: number;
+      totalQuestions: number;
+      lastActive: Date | null;
+    }
+  >();
+
+  for (const row of progressRows) {
+    const existing = byPlayer.get(row.studentId) ?? {
+      studentId: row.studentId,
+      studentName: row.studentName,
+      email: row.email,
+      phoneNumber: row.phoneNumber,
+      totalScore: 0,
+      levelsSolved: 0,
+      levelsAttempted: 0,
+      totalClues: 0,
+      totalQuestions: 0,
+      lastActive: null,
+    };
+
+    existing.totalScore += row.score;
+    existing.levelsAttempted += 1;
+    if (row.status === "solved") existing.levelsSolved += 1;
+    existing.totalClues += row.criticalCluesFound;
+    existing.totalQuestions += row.questionsAsked;
+
+    const candidateDate = row.completedAt ?? row.startedAt;
+    if (candidateDate && (!existing.lastActive || candidateDate > existing.lastActive)) {
+      existing.lastActive = candidateDate;
+    }
+
+    byPlayer.set(row.studentId, existing);
+  }
+
+  return Array.from(byPlayer.values())
+    .sort((left, right) => {
+      if (right.levelsSolved !== left.levelsSolved) {
+        return right.levelsSolved - left.levelsSolved;
+      }
+      if (right.totalScore !== left.totalScore) {
+        return right.totalScore - left.totalScore;
+      }
+      return left.totalQuestions - right.totalQuestions;
+    })
+    .map((entry, index) => ({
+      rank: index + 1,
+      ...entry,
+    }));
+}
+
+export async function getRegisteredPlayers() {
+  if (!isDatabaseConfigured()) {
+    return [];
+  }
+
+  await ensureDatabaseReady();
+  const db = getDb();
+  return db
+    .select({
+      id: students.id,
+      name: students.name,
+      email: students.email,
+      phoneNumber: students.phoneNumber,
+      createdAt: students.createdAt,
+      lastLoginAt: students.lastLoginAt,
+    })
+    .from(students)
+    .orderBy(desc(students.lastLoginAt), desc(students.createdAt));
+}
+
 export async function getAdminProgress() {
   if (!isDatabaseConfigured()) {
     return {
       scoreboard: [],
+      overallLeaderboard: [],
+      players: [],
       hallucinationReports: [],
       chatLogs: [],
     };
   }
 
+  await ensureDatabaseReady();
   const db = getDb();
-  const scoreboard = await getScoreboard();
+  const [scoreboard, overallLeaderboard, players] = await Promise.all([
+    getScoreboard(),
+    getOverallLeaderboard(),
+    getRegisteredPlayers(),
+  ]);
   const allReports = await db
     .select({
       id: hallucinationReports.id,
@@ -972,6 +1185,8 @@ export async function getAdminProgress() {
 
   return {
     scoreboard,
+    overallLeaderboard,
+    players,
     hallucinationReports: allReports,
     chatLogs: logs,
   };

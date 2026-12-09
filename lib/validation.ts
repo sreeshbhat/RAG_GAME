@@ -1,12 +1,38 @@
 import type { SupportedLlmProvider } from "@/lib/auth";
 import { z } from "zod";
 
-export const loginSchema = z.object({
-  name: z.string().min(2).max(120),
-  rollNumber: z.string().min(3).max(64),
-  llmProvider: z.custom<SupportedLlmProvider>((value) => value === "groq" || value === "openrouter"),
-  llmApiKey: z.string().min(10).max(300),
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+export function normalizePhoneNumber(phone: string) {
+  return phone.trim().replace(/[\s\-().]/g, "");
+}
+
+export const signupSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters.").max(120),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address.")
+    .max(180)
+    .transform(normalizeEmail),
+  phoneNumber: z
+    .string()
+    .trim()
+    .transform(normalizePhoneNumber)
+    .refine(
+      (value) => /^\+?\d{10,15}$/.test(value),
+      "Please enter a valid phone number (10 to 15 digits).",
+    ),
+  llmProvider: z.custom<SupportedLlmProvider>(
+    (value) => value === "groq" || value === "openrouter",
+    "Select Groq or OpenRouter.",
+  ),
+  llmApiKey: z.string().trim().min(10, "Please enter a valid API key.").max(300),
 });
+
+export const loginSchema = signupSchema;
 
 export const adminLoginSchema = z.object({
   password: z.string().min(1),

@@ -36,9 +36,9 @@ export function AdminLoginForm() {
 
   return (
     <Card className="w-full max-w-md">
-      <CardTitle>Teacher/Admin Login</CardTitle>
+      <CardTitle>Admin Portal Login</CardTitle>
       <CardDescription className="mt-2">
-        Protected with the `ADMIN_PASSWORD` environment variable.
+        Enter the admin password to view the live leaderboard, signed-up players, and investigation logs.
       </CardDescription>
       <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
         <Input

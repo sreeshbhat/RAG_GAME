@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { ensureDatabaseReady } from "@/lib/db-init";
 import { cases, finalAccusations, studentCaseProgress, suspects } from "@/lib/schema";
 
 export async function isCaseCompleted(studentDbId: string, caseId: string): Promise<boolean> {
@@ -35,6 +36,7 @@ export async function isCaseCompleted(studentDbId: string, caseId: string): Prom
 }
 
 export async function getStudentCasesProgressList(studentDbId?: string) {
+  await ensureDatabaseReady();
   const db = getDb();
   const allCases = await db.select().from(cases).where(eq(cases.status, "active"));
   // Sort cases alphabetically by title to enforce Level 1 -> Level 2 -> Level 3 progression

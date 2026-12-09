@@ -65,7 +65,10 @@ export async function generateGroundedAnswer(
           url: "https://openrouter.ai/api/v1/chat/completions",
           model: process.env.OPENROUTER_MODEL ?? "meta-llama/llama-3.3-70b-instruct",
           extraHeaders: {
-            "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+            "HTTP-Referer":
+              process.env.NEXT_PUBLIC_APP_URL ??
+              process.env.RENDER_EXTERNAL_URL ??
+              "http://localhost:3000",
             "X-Title": process.env.NEXT_PUBLIC_APP_NAME ?? "RAG Detective Game",
           },
         }

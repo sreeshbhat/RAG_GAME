@@ -1,10 +1,12 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 
+import { getSessionSecret } from "@/lib/auth";
+
 const adminCookie = "rag_detective_admin_session";
 
 function sign(value: string) {
-  return crypto.createHmac("sha256", process.env.SESSION_SECRET ?? "dev-secret").update(value).digest("base64url");
+  return crypto.createHmac("sha256", getSessionSecret()).update(value).digest("base64url");
 }
 
 export async function createAdminSession() {

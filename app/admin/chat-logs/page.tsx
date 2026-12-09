@@ -4,6 +4,8 @@ import { Navbar } from "@/components/Navbar";
 import { hasAdminSession } from "@/lib/admin-auth";
 import { getAdminProgress } from "@/lib/game-service";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminChatLogsPage() {
   const isLoggedIn = await hasAdminSession();
   if (!isLoggedIn) {

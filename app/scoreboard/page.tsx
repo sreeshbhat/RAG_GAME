@@ -1,23 +1,49 @@
-import { redirect } from "next/navigation";
-
-import { ScoreboardTable } from "@/components/ScoreboardTable";
 import { Navbar } from "@/components/Navbar";
+import { OverallLeaderboardTable, ScoreboardTable } from "@/components/ScoreboardTable";
+import { hasAdminSession } from "@/lib/admin-auth";
 import { getStudentSession } from "@/lib/auth";
-import { getScoreboard } from "@/lib/game-service";
+import { getOverallLeaderboard, getScoreboard } from "@/lib/game-service";
+import { maskEmail } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
 
 export default async function ScoreboardPage() {
-  const session = await getStudentSession();
-  if (!session) redirect("/login");
+  const [session, isAdmin, overallRows, levelRows] = await Promise.all([
+    getStudentSession(),
+    hasAdminSession(),
+    getOverallLeaderboard(),
+    getScoreboard(),
+  ]);
 
-  const rows = await getScoreboard();
+  const sanitizedOverall = overallRows.map((row) => ({
+    ...row,
+    email: isAdmin ? row.email : maskEmail(row.email),
+    phoneNumber: isAdmin ? row.phoneNumber : undefined,
+  }));
+
+  const sanitizedLevelRows = levelRows.map((row) => ({
+    ...row,
+    email: isAdmin ? row.email : maskEmail(row.email),
+    phoneNumber: isAdmin ? row.phoneNumber : undefined,
+  }));
 
   return (
     <>
-      <Navbar studentName={session.name} rollNumber={session.rollNumber} />
-      <main className="mx-auto max-w-7xl px-6 py-16">
-        <ScoreboardTable rows={rows} />
+      <Navbar
+        isAdmin={isAdmin}
+        studentName={session?.name}
+        studentEmail={session?.email}
+      />
+      <main className="mx-auto max-w-7xl space-y-8 px-6 py-16">
+        <OverallLeaderboardTable
+          rows={sanitizedOverall}
+          showContactDetails={isAdmin}
+        />
+        <ScoreboardTable
+          rows={sanitizedLevelRows}
+          showContactDetails={isAdmin}
+        />
       </main>
     </>
   );
 }
-

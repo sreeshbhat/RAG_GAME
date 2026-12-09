@@ -6,17 +6,19 @@ import { getStudentSession } from "@/lib/auth";
 import { getCaseGameData, getStudentByRegisteredId } from "@/lib/game-service";
 import { isCaseUnlockedForStudent } from "@/lib/level-service";
 
+export const dynamic = "force-dynamic";
+
 export default async function AccusePage({
   params,
 }: {
   params: Promise<{ caseId: string }>;
 }) {
   const session = await getStudentSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/signup");
 
   const { caseId } = await params;
   const dbStudent = await getStudentByRegisteredId(session.registeredStudentId);
-  if (!dbStudent) redirect("/login");
+  if (!dbStudent) redirect("/signup");
 
   const caseData = await getCaseGameData(caseId, dbStudent.id);
   if (!caseData) notFound();
@@ -28,7 +30,7 @@ export default async function AccusePage({
 
   return (
     <>
-      <Navbar studentName={session.name} rollNumber={session.rollNumber} />
+      <Navbar studentName={session.name} studentEmail={session.email} />
       <main className="mx-auto max-w-5xl px-6 py-16">
         <FinalAccusationForm
           caseId={caseId}
@@ -44,5 +46,3 @@ export default async function AccusePage({
     </>
   );
 }
-
-

@@ -4,7 +4,8 @@ import { Navbar } from "@/components/Navbar";
 import { hasAdminSession } from "@/lib/admin-auth";
 import { getAllCaseFiles } from "@/lib/case-loader";
 import { getAdminProgress } from "@/lib/game-service";
-import { getRegisteredStudents } from "@/lib/student-registry";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const isLoggedIn = await hasAdminSession();
@@ -16,8 +17,7 @@ export default async function AdminPage() {
     );
   }
 
-  const [students, cases, progress] = await Promise.all([
-    getRegisteredStudents(),
+  const [cases, progress] = await Promise.all([
     getAllCaseFiles(),
     getAdminProgress(),
   ]);
@@ -27,8 +27,9 @@ export default async function AdminPage() {
       <Navbar isAdmin={true} />
       <main className="mx-auto max-w-7xl px-6 py-16">
         <AdminDashboard
-          students={students}
+          players={progress.players}
           activeCases={cases.map((item) => ({ title: item.title, slug: item.slug }))}
+          overallLeaderboard={progress.overallLeaderboard}
           scoreboard={progress.scoreboard}
           hallucinationReports={progress.hallucinationReports}
         />
@@ -36,4 +37,3 @@ export default async function AdminPage() {
     </>
   );
 }
-

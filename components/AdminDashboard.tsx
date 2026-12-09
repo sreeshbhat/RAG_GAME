@@ -4,14 +4,21 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { AdminProgressTable } from "@/components/AdminProgressTable";
-import { ScoreboardTable } from "@/components/ScoreboardTable";
+import {
+  OverallLeaderboardTable,
+  type OverallLeaderboardRow,
+  ScoreboardTable,
+} from "@/components/ScoreboardTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatDate } from "@/lib/utils";
 
 type ScoreboardRow = {
   rank: number;
   studentName: string;
+  email: string;
+  phoneNumber: string;
   rollNumber: string;
   caseTitle: string;
   score: number;
@@ -23,6 +30,15 @@ type ScoreboardRow = {
   avgPressure?: number;
   finalResult: string;
   solvedTime: string | Date | null;
+};
+
+type PlayerRow = {
+  id: string;
+  name: string;
+  email: string;
+  phoneNumber: string;
+  createdAt: string | Date;
+  lastLoginAt: string | Date | null;
 };
 
 type HallucinationRow = {
@@ -40,13 +56,15 @@ function getLevelLabel(caseTitle: string) {
 }
 
 export function AdminDashboard({
-  students,
+  players,
   activeCases,
+  overallLeaderboard,
   scoreboard,
   hallucinationReports,
 }: {
-  students: Array<{ name: string; rollNumber: string; classSection?: string }>;
+  players: PlayerRow[];
   activeCases: Array<{ title: string; slug: string }>;
+  overallLeaderboard: OverallLeaderboardRow[];
   scoreboard: ScoreboardRow[];
   hallucinationReports: HallucinationRow[];
 }) {
@@ -58,6 +76,8 @@ export function AdminDashboard({
   const [reportCaseFilter, setReportCaseFilter] = useState("all");
   const [reportStatusFilter, setReportStatusFilter] = useState("all");
   const [resetPending, setResetPending] = useState(false);
+  const [seedPending, setSeedPending] = useState(false);
+  const [seedMessage, setSeedMessage] = useState("");
 
   const filteredScoreboard = useMemo(() => {
     const filtered = scoreboard.filter((row) => {
@@ -65,7 +85,8 @@ export function AdminDashboard({
       const matchesStudent =
         !query ||
         row.studentName.toLowerCase().includes(query) ||
-        row.rollNumber.toLowerCase().includes(query);
+        row.email.toLowerCase().includes(query) ||
+        row.phoneNumber.toLowerCase().includes(query);
       const matchesLevel =
         levelFilter === "all" || getLevelLabel(row.caseTitle) === levelFilter;
       const matchesCase = caseFilter === "all" || row.caseTitle === caseFilter;
@@ -86,6 +107,17 @@ export function AdminDashboard({
       }));
   }, [scoreboard, studentFilter, levelFilter, caseFilter, resultFilter]);
 
+  const filteredOverall = useMemo(() => {
+    const query = studentFilter.toLowerCase();
+    return overallLeaderboard.filter(
+      (row) =>
+        !query ||
+        row.studentName.toLowerCase().includes(query) ||
+        (row.email ?? "").toLowerCase().includes(query) ||
+        (row.phoneNumber ?? "").toLowerCase().includes(query),
+    );
+  }, [overallLeaderboard, studentFilter]);
+
   const filteredReports = useMemo(() => {
     return hallucinationReports.filter((row) => {
       const query = reportStudentFilter.toLowerCase();
@@ -96,9 +128,24 @@ export function AdminDashboard({
     });
   }, [hallucinationReports, reportStudentFilter, reportCaseFilter, reportStatusFilter]);
 
+  async function handleSeedCases() {
+    setSeedPending(true);
+    setSeedMessage("");
+    const response = await fetch("/api/seed", { method: "POST" });
+    const payload = await response.json();
+    setSeedPending(false);
+
+    if (!response.ok) {
+      setSeedMessage(payload.error ?? "Failed to seed cases.");
+      return;
+    }
+
+    setSeedMessage(`Synced ${payload.imported ?? 0} case(s) to database.`);
+  }
+
   async function handleResetAll() {
     const confirmed = window.confirm(
-      "This will clear all student scores, progress, accusations, reports, and chat history. Continue?",
+      "This will clear all player scores, progress, accusations, reports, and chat history. Continue?",
     );
     if (!confirmed) return;
 
@@ -129,24 +176,32 @@ export function AdminDashboard({
     <div className="space-y-8">
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardTitle>Registered Students</CardTitle>
+          <CardTitle>Signed-up Players ({players.length})</CardTitle>
           <div className="mt-4 max-h-72 space-y-2 overflow-y-auto text-sm text-muted">
-            {students.map((student) => (
-              <p key={`${student.rollNumber}-${student.name}`}>
-                {student.name} | {student.rollNumber}
-                {student.classSection ? ` | ${student.classSection}` : ""}
-              </p>
-            ))}
+            {players.length === 0 ? (
+              <p>No players have signed up yet.</p>
+            ) : (
+              players.map((player) => (
+                <p key={player.id}>
+                  <span className="text-foreground">{player.name}</span> | {player.email} |{" "}
+                  {player.phoneNumber || "No phone"} | Last active:{" "}
+                  {formatDate(player.lastLoginAt ?? player.createdAt)}
+                </p>
+              ))
+            )}
           </div>
         </Card>
         <Card>
-          <CardTitle>Active Cases</CardTitle>
+          <CardTitle>Active Cases ({activeCases.length})</CardTitle>
           <div className="mt-4 space-y-2 text-sm text-muted">
             {activeCases.map((item) => (
               <p key={item.slug}>{item.title}</p>
             ))}
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
+            <Button disabled={seedPending} onClick={handleSeedCases} variant="outline">
+              {seedPending ? "Syncing..." : "Sync / Seed Cases"}
+            </Button>
             <Button asChild variant="outline">
               <Link href="/api/admin/export?type=scoreboard">Export Scoreboard CSV</Link>
             </Button>
@@ -160,14 +215,15 @@ export function AdminDashboard({
               {resetPending ? "Clearing..." : "Clear Previous Scores"}
             </Button>
           </div>
+          {seedMessage ? <p className="mt-3 text-sm text-amber-300">{seedMessage}</p> : null}
         </Card>
       </div>
 
       <Card>
-        <CardTitle>Scoreboard Filters</CardTitle>
+        <CardTitle>Leaderboard Filters</CardTitle>
         <div className="mt-4 grid gap-4 md:grid-cols-4">
           <Input
-            placeholder="Filter by student or roll number"
+            placeholder="Filter by player, email, or phone"
             value={studentFilter}
             onChange={(event) => setStudentFilter(event.target.value)}
           />
@@ -216,7 +272,8 @@ export function AdminDashboard({
         <div className="mt-4 text-sm text-muted">
           {topPlayer ? (
             <p>
-              {topPlayer.studentName} | {topPlayer.rollNumber} | {topPlayer.caseTitle} | Score {topPlayer.score}
+              {topPlayer.studentName} | {topPlayer.email} | {topPlayer.phoneNumber} |{" "}
+              {topPlayer.caseTitle} | Score {topPlayer.score}
             </p>
           ) : (
             <p>No leaderboard rows match the current filters.</p>
@@ -224,13 +281,15 @@ export function AdminDashboard({
         </div>
       </Card>
 
-      <ScoreboardTable rows={filteredScoreboard} />
+      <OverallLeaderboardTable rows={filteredOverall} showContactDetails={true} />
+
+      <ScoreboardTable rows={filteredScoreboard} showContactDetails={true} />
 
       <Card>
         <CardTitle>Hallucination Report Filters</CardTitle>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <Input
-            placeholder="Filter by student"
+            placeholder="Filter by player"
             value={reportStudentFilter}
             onChange={(event) => setReportStudentFilter(event.target.value)}
           />

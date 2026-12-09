@@ -25,15 +25,23 @@ export const hallucinationStatusEnum = pgEnum("hallucination_status", [
   "invalid",
 ]);
 
-export const students = pgTable("students", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  registeredStudentId: varchar("registered_student_id", { length: 64 }).notNull(),
-  name: varchar("name", { length: 120 }).notNull(),
-  email: varchar("email", { length: 180 }).notNull(),
-  rollNumber: varchar("roll_number", { length: 64 }).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-});
+export const students = pgTable(
+  "students",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    registeredStudentId: varchar("registered_student_id", { length: 64 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    email: varchar("email", { length: 180 }).notNull(),
+    phoneNumber: varchar("phone_number", { length: 32 }).default("").notNull(),
+    rollNumber: varchar("roll_number", { length: 64 }).default("").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  },
+  (table) => ({
+    uniqueStudentEmail: uniqueIndex("students_email_unique").on(table.email),
+    uniqueStudentPhone: uniqueIndex("students_phone_number_unique").on(table.phoneNumber),
+  }),
+);
 
 export const cases = pgTable("cases", {
   id: uuid("id").defaultRandom().primaryKey(),

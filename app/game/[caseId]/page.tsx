@@ -6,17 +6,19 @@ import { getStudentSession } from "@/lib/auth";
 import { getCaseGameData, getStudentByRegisteredId } from "@/lib/game-service";
 import { isCaseUnlockedForStudent } from "@/lib/level-service";
 
+export const dynamic = "force-dynamic";
+
 export default async function GamePage({
   params,
 }: {
   params: Promise<{ caseId: string }>;
 }) {
   const session = await getStudentSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/signup");
 
   const { caseId } = await params;
   const dbStudent = await getStudentByRegisteredId(session.registeredStudentId);
-  if (!dbStudent) redirect("/login");
+  if (!dbStudent) redirect("/signup");
 
   const caseData = await getCaseGameData(caseId, dbStudent.id);
   if (!caseData) notFound();
@@ -28,12 +30,10 @@ export default async function GamePage({
 
   return (
     <>
-      <Navbar studentName={session.name} rollNumber={session.rollNumber} />
+      <Navbar studentName={session.name} studentEmail={session.email} />
       <main className="mx-auto max-w-[1600px] px-6 py-10">
         <GameShell caseData={caseData} />
       </main>
     </>
   );
 }
-
-

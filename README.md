@@ -1,57 +1,28 @@
 # RAG Detective Game
 
-Production-ready classroom web app for RAG mystery investigations. Students log in from a local registry, investigate evidence-grounded cases, question a Groq-backed detective assistant, report hallucinations, and submit one final accusation per case.
+Production-ready web app for RAG mystery investigations. Players sign up with a 1-to-1 linked email and phone number (preventing multi-account spam), supply their Groq or OpenRouter API key, play sequentially unlocked levels, report hallucinations, and compete on the live leaderboard.
 
 ## Stack
 
-- Next.js App Router
+- Next.js 15 App Router
 - TypeScript
 - Tailwind CSS
-- shadcn/ui-style component foundation
 - Framer Motion
-- Next.js Route Handlers
-- Groq API
-- Neon PostgreSQL
-- Drizzle ORM
-- pgvector-ready retrieval with keyword fallback
+- Drizzle ORM + PostgreSQL (`pg` — works with Render PostgreSQL, Neon, or local Postgres)
+- Groq & OpenRouter API support
 
-## Install dependencies
+## Signup & Anti-Spam Rules
 
-```bash
-npm install
-```
+- No pre-registered student roster login is required.
+- Players sign up at `/signup` using **Full Name**, **Email**, **Phone Number**, **Model Provider** (`Groq` or `OpenRouter`), and **API Key**.
+- **One email can only be linked to a single phone number**, and **one phone number can only be linked to a single email** (enforced in both application logic and PostgreSQL unique indexes).
+- Returning players can enter their exact linked email + phone pair to resume their level progress.
 
-## Create Neon PostgreSQL database
+## Admin Portal & Leaderboard
 
-Create a Neon project and copy its connection string into `DATABASE_URL`.
-
-## Enable pgvector if using vector search
-
-Run:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-```
-
-This project currently uses keyword fallback retrieval by default. `pgvector` can still be enabled now for future upgrades, but no external embedding provider is required.
-
-## Add students to `data/students.json`
-
-Each student must include:
-
-```json
-{
-  "roll_number": "23EG106A05",
-  "name": "Bilakanti Sruthi",
-  "class_section": ""
-}
-```
-
-Login uses `name + roll_number`. `access_code` can be present in the file, but it is ignored by the app.
-
-## Add crime scenes to `data/cases`
-
-Follow the JSON shape shown in `data/cases/missing-ai-model.json`.
+- Public / player leaderboard is at `/scoreboard` (emails are masked and phone numbers are hidden).
+- Admin portal is at `/admin` (default password: `Admin@2026`, configurable via `ADMIN_PASSWORD`).
+- Admins can view signed-up players with full email & phone numbers, overall and per-level leaderboards, hallucination reports, chat logs, CSV exports, and trigger **Sync / Seed Cases**.
 
 ## Configure `.env`
 
@@ -62,63 +33,30 @@ DATABASE_URL=
 GROQ_API_KEY=
 GROQ_MODEL=llama-3.3-70b-versatile
 OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct
-ADMIN_PASSWORD=
+ADMIN_PASSWORD=Admin@2026
 EMBEDDING_PROVIDER=fallback
 SESSION_SECRET=
 NEXT_PUBLIC_APP_NAME=RAG Detective Game
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Students now supply their own provider and API key at login. The app stores that information in an encrypted HTTP-only session and only uses it from server-side route handlers.
-
-## Run migrations
+## Run Locally
 
 ```bash
-npm run db:generate
+npm install
 npm run db:migrate
-```
-
-## Seed cases
-
-```bash
 npm run seed
-```
-
-## Run locally
-
-```bash
 npm run dev
 ```
 
 Open `http://localhost:3000`.
 
-## Deploy on Vercel
+## Deploy on Render
 
-1. Push the `rag-detective-game` folder to GitHub.
-2. Import the repository into Vercel.
-3. Add the same environment variables in the Vercel dashboard.
-4. Deploy.
-5. Visit `/admin`.
-6. Seed cases with `POST /api/seed` after admin login.
-7. Share `/login` with students.
+This repository includes `render.yaml` and automatic database migration + case seeding on startup (`lib/db-init.ts`), so it works even on Render's free tier without shell access.
 
-## Local commands
-
-```bash
-npm install
-npm run db:generate
-npm run db:migrate
-npm run seed
-npm run dev
-```
-
-## Classroom usage guide
-
-1. Add the student roster in `data/students.json`.
-2. Add or update case files in `data/cases`.
-3. Log in at `/admin` using `ADMIN_PASSWORD`.
-4. Seed the current case files into Neon.
-5. Students log in individually at `/login`.
-6. Students select a case and investigate with a 20-question cap.
-7. Review `/scoreboard` during or after class.
-8. Export CSV reports from `/admin`.
+1. Push this repository to GitHub.
+2. In Render, either:
+   - Use **New > Blueprint** to deploy directly from `render.yaml` (creates both the Node web service and Render PostgreSQL database), OR
+   - Connect your existing Render Web Service (`Build Command: npm install && npm run build`, `Start Command: npm run start`, `Health Check Path: /api/health`) and set `DATABASE_URL` (and optionally `ADMIN_PASSWORD=Admin@2026` and `SESSION_SECRET`).
+3. Visit `/signup` to play, `/scoreboard` for the leaderboard, and `/admin` (password `Admin@2026`) for the admin dashboard.

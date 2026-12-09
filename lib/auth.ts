@@ -10,21 +10,22 @@ export type StudentSession = {
   registeredStudentId: string;
   name: string;
   email: string;
-  rollNumber: string;
+  phoneNumber: string;
+  rollNumber?: string;
   llmProvider: SupportedLlmProvider;
   llmApiKey: string;
 };
 
-function getSecret() {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) {
-    throw new Error("SESSION_SECRET is not configured.");
-  }
-  return secret;
+export function getSessionSecret() {
+  return (
+    process.env.SESSION_SECRET ||
+    process.env.DATABASE_URL ||
+    "rag-detective-default-session-secret"
+  );
 }
 
 function getEncryptionKey() {
-  return crypto.createHash("sha256").update(getSecret()).digest();
+  return crypto.createHash("sha256").update(getSessionSecret()).digest();
 }
 
 function encryptPayload(payload: object) {
@@ -37,7 +38,7 @@ function encryptPayload(payload: object) {
   const tag = cipher.getAuthTag();
   const encoded = [iv, tag, encrypted].map((part) => part.toString("base64url")).join(".");
   const signature = crypto
-    .createHmac("sha256", getSecret())
+    .createHmac("sha256", getSessionSecret())
     .update(encoded)
     .digest("base64url");
   return `${encoded}.${signature}`;
@@ -51,7 +52,7 @@ function decryptPayload(token: string) {
   const encoded = `${ivEncoded}.${tagEncoded}.${encryptedEncoded}`;
 
   const expected = crypto
-    .createHmac("sha256", getSecret())
+    .createHmac("sha256", getSessionSecret())
     .update(encoded)
     .digest("base64url");
 
